@@ -1,18 +1,25 @@
-from tetkik_factory import KanTahliliFactory, RadyolojiFactory, PoliklinikMuayeneFactory
-from bakim_decorator import StandartYatis, Refakatci, OzelHemsire, TelemetriEkg, OzelDiyet
-from vital_observer import DoktorGozlemci, HemsireGozlemci, AcilBirimGozlemci
+from typing import List, Tuple
+
+from bakim_decorator import OzelDiyet, OzelHemsire, Refakatci, StandartYatis, TelemetriEkg
+from degisiklikler import FizikTedavi, IzoleYogunBakim, MobilBildirim, MrFactory, StabilGozlem
 from hasta_context import Hasta
 from klinik_composite import BirimGrup, Yatak
-from degisiklikler import (
-    MrFactory,
-    MobilBildirim,
-    FizikTedavi,
-    StabilGozlem,
-    IzoleYogunBakim,
+from komut_command import (
+    BakimEkleKomutu,
+    DurumDegistirKomutu,
+    KlinikKomutYoneticisi,
+    TetkikIsteKomutu,
 )
+from tetkik_factory import KanTahliliFactory, PoliklinikMuayeneFactory, RadyolojiFactory
+from vital_observer import AcilBirimGozlemci, DoktorGozlemci, HemsireGozlemci
 
 
-def hastane_kur():
+def yazdir_rapor(birim: BirimGrup) -> None:
+    for satir in birim.rapor_satirlari():
+        print(satir)
+
+
+def hastane_kur() -> Tuple[BirimGrup, List[Hasta]]:
     # composite: hastane -> bölüm -> oda -> yatak
     hastane = BirimGrup("Merkez Hastanesi", "Hastane")
 
@@ -47,57 +54,71 @@ def hastane_kur():
     return hastane, [h1, h2]
 
 
-def demo_calistir():
+def demo_calistir() -> Tuple[BirimGrup, List[Hasta], KlinikKomutYoneticisi]:
     hastane, hastalar = hastane_kur()
     ahmet, zeynep = hastalar[0], hastalar[1]
+    komut_yoneticisi = KlinikKomutYoneticisi()
 
     print("\n--- 1. COMPOSITE: Hastane Hiyerarsisi ---")
-    hastane.yazdir()
+    yazdir_rapor(hastane)
 
     print("\n--- 2. DECORATOR: Ek Bakim Hizmetleri ---")
     bakim1 = OzelDiyet(OzelHemsire(TelemetriEkg(StandartYatis())), "Tuzsuz")
-    ahmet.bakim_guncelle(bakim1)
+    print(komut_yoneticisi.uygula(BakimEkleKomutu(ahmet, bakim1))[1])
 
     bakim2 = Refakatci(StandartYatis())
-    zeynep.bakim_guncelle(bakim2)
+    print(komut_yoneticisi.uygula(BakimEkleKomutu(zeynep, bakim2))[1])
 
     print("\n--- 3. FACTORY METHOD: Tetkik Kayitlari ---")
     kan_f = KanTahliliFactory()
     rad_f = RadyolojiFactory()
     mua_f = PoliklinikMuayeneFactory()
 
-    ahmet.tetkik_iste(kan_f, testler=["Hemogram", "Glukoz"], ac_mi=True)
-    ahmet.tetkik_iste(rad_f, bolge="Akciger", kontrast=True)
-    zeynep.tetkik_iste(mua_f, bolum="Dahiliye", sikayet="Bas agrisi")
+    print(komut_yoneticisi.uygula(TetkikIsteKomutu(ahmet, kan_f, testler=["Hemogram", "Glukoz"], ac_mi=True))[1])
+    print(komut_yoneticisi.uygula(TetkikIsteKomutu(ahmet, rad_f, bolge="Akciger", kontrast=True))[1])
+    print(komut_yoneticisi.uygula(TetkikIsteKomutu(zeynep, mua_f, bolum="Dahiliye", sikayet="Bas agrisi"))[1])
 
     print("\n--- 4. OBSERVER: Vital Bulgu ve Alarm ---")
     ahmet.monitor.ekle(DoktorGozlemci("Dr. Selim Kaya"))
     ahmet.monitor.ekle(HemsireGozlemci("Hemsire Ayse"))
     ahmet.monitor.ekle(AcilBirimGozlemci())
 
-    ahmet.monitor.olcum_gir(nabiz=80, tansiyon=120, oksijen=97)
-    ahmet.monitor.olcum_gir(nabiz=145, tansiyon=175, oksijen=83)
+    for satir in ahmet.monitor.olcum_gir(nabiz=80, tansiyon=120, oksijen=97):
+        print(satir)
+    print()
+    for satir in ahmet.monitor.olcum_gir(nabiz=145, tansiyon=175, oksijen=83):
+        print(satir)
 
     print("\n--- 5. STATE: Hasta Durum Gecisleri ve Kurallar ---")
-    ahmet.yogun_bakima_al()
-    ahmet.taburcu_et(doktor_onayi=True)  # yoğun bakımdan direkt taburcu engeli
-    ahmet.musahedeye_al()
+    print(komut_yoneticisi.uygula(DurumDegistirKomutu(ahmet, "yogun_bakim"))[1])
+    # yoğun bakımdan direkt taburcu engeli
+    print(komut_yoneticisi.uygula(DurumDegistirKomutu(ahmet, "taburcu", doktor_onayi=True))[1])
+    print(komut_yoneticisi.uygula(DurumDegistirKomutu(ahmet, "musahede"))[1])
 
-    zeynep.musahedeye_al()
-    zeynep.taburcu_et(doktor_onayi=False)  # onaysız taburcu engeli
-    zeynep.taburcu_et(doktor_onayi=True)
-    zeynep.tetkik_iste(kan_f, testler=["CRP"], ac_mi=True)  # taburcu sonrası tetkik engeli
+    print(komut_yoneticisi.uygula(DurumDegistirKomutu(zeynep, "musahede"))[1])
+    # onaysız taburcu engeli
+    print(komut_yoneticisi.uygula(DurumDegistirKomutu(zeynep, "taburcu", doktor_onayi=False))[1])
+    print(komut_yoneticisi.uygula(DurumDegistirKomutu(zeynep, "taburcu", doktor_onayi=True))[1])
+    # taburcu sonrası tetkik engeli
+    print(komut_yoneticisi.uygula(TetkikIsteKomutu(zeynep, kan_f, testler=["CRP"], ac_mi=True))[1])
 
-    print("\n--- 6. DEGISIKLIGE UYUM (Yeni Siniflarla Genisletme) ---")
+    print("\n--- 6. COMMAND: Klinik Komut Geri Alma (Undo) ve Islem Loglari ---")
+    print(komut_yoneticisi.uygula(TetkikIsteKomutu(ahmet, kan_f, testler=["Yanlis Test"], ac_mi=True))[1])
+    print(komut_yoneticisi.son_islemi_geri_al()[1])
+    print(f"Toplam kayitli komut log sayisi: {len(komut_yoneticisi.loglar)}")
+
+    print("\n--- 7. DEGISIKLIGE UYUM (Yeni Siniflarla Genisletme) ---")
     # yeni tetkik (mr)
-    ahmet.tetkik_iste(MrFactory(), bolge="Kalp")
+    print(komut_yoneticisi.uygula(TetkikIsteKomutu(ahmet, MrFactory(), bolge="Kalp"))[1])
 
     # yeni gözlemci (mobil bildirim)
     ahmet.monitor.ekle(MobilBildirim("Dr. Selim Telefon"))
-    ahmet.monitor.olcum_gir(nabiz=130, tansiyon=140, oksijen=94)
+    print()
+    for satir in ahmet.monitor.olcum_gir(nabiz=130, tansiyon=140, oksijen=94):
+        print(satir)
 
     # yeni ek bakım (fizik tedavi)
-    ahmet.bakim_guncelle(FizikTedavi(ahmet.bakim))
+    print(komut_yoneticisi.uygula(BakimEkleKomutu(ahmet, FizikTedavi(ahmet.bakim)))[1])
 
     # yeni birim (izole yoğun bakım) ve 24 saat stabil otomatik taburcu
     izole = IzoleYogunBakim("Izole Oda 301")
@@ -105,24 +126,26 @@ def demo_calistir():
     mehmet = Hasta("Mehmet Oz", 40, "Enfeksiyon", "Dr. Burak Sahin", gun=1)
     y_izole.hasta_yatir(mehmet)
     izole.ekle(y_izole)
-    hastane.altlar[0].ekle(izole)
+    kardiyoloji = hastane.altlar[0]
+    if isinstance(kardiyoloji, BirimGrup):
+        kardiyoloji.ekle(izole)
     hastalar.append(mehmet)
 
     stabil = StabilGozlem()
     mehmet.durum = stabil
-    stabil.saat_ekle(mehmet, 12)
-    stabil.saat_ekle(mehmet, 12)
+    print(stabil.saat_ekle(mehmet, 12)[1])
+    print(stabil.saat_ekle(mehmet, 12)[1])
 
     print("\n--- SON DURUM RAPORU ---")
-    hastane.yazdir()
+    yazdir_rapor(hastane)
     print()
     for h in hastalar:
         print(" -", h.bilgi())
 
-    return hastane, hastalar
+    return hastane, hastalar, komut_yoneticisi
 
 
-def menu(hastane, hastalar):
+def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomutYoneticisi) -> None:
     kan_f = KanTahliliFactory()
     rad_f = RadyolojiFactory()
     mua_f = PoliklinikMuayeneFactory()
@@ -132,10 +155,12 @@ def menu(hastane, hastalar):
         print("\n=== KLINIK YONETIM MENUSU ===")
         print("1 - Hastane Durumunu Goster (Composite)")
         print("2 - Hastalari Listele")
-        print("3 - Tetkik Ekle (Factory Method)")
-        print("4 - Ek Bakim Ekle (Decorator)")
+        print("3 - Tetkik Ekle (Factory Method + Command)")
+        print("4 - Ek Bakim Ekle (Decorator + Command)")
         print("5 - Vital Olcum Gir (Observer)")
-        print("6 - Durum Degistir (State)")
+        print("6 - Durum Degistir (State + Command)")
+        print("7 - Son Islemi Geri Al (Command - Undo)")
+        print("8 - Islem Gecmisini Goster (Command - Log)")
         print("0 - Cikis")
 
         secim = input("Secim: ").strip()
@@ -143,10 +168,15 @@ def menu(hastane, hastalar):
             print("Cikis yapildi.")
             break
         elif secim == "1":
-            hastane.yazdir()
+            yazdir_rapor(hastane)
         elif secim == "2":
             for i, h in enumerate(hastalar, 1):
                 print(f"{i}. {h.bilgi()}")
+        elif secim == "7":
+            print(komut_yoneticisi.son_islemi_geri_al()[1])
+        elif secim == "8":
+            for i, log in enumerate(komut_yoneticisi.loglar, 1):
+                print(f"{i}. {log}")
         elif secim in ("3", "4", "5", "6"):
             for i, h in enumerate(hastalar, 1):
                 print(f"{i}. {h.ad} ({h.durum.ad()})")
@@ -158,51 +188,52 @@ def menu(hastane, hastalar):
                 continue
 
             if secim == "3":
-                t = input("1:Kan  2:Radyoloji  3:Muayene  4:MR -> ")
+                t = input("1:Kan  2:Radyoloji  3:Muayene  4:MR -> ").strip()
                 if t == "1":
-                    hasta.tetkik_iste(kan_f, testler=["Hemogram", "CRP"], ac_mi=True)
+                    print(komut_yoneticisi.uygula(TetkikIsteKomutu(hasta, kan_f, testler=["Hemogram", "CRP"], ac_mi=True))[1])
                 elif t == "2":
-                    hasta.tetkik_iste(rad_f, bolge="Akciger", kontrast=False)
+                    print(komut_yoneticisi.uygula(TetkikIsteKomutu(hasta, rad_f, bolge="Akciger", kontrast=False))[1])
                 elif t == "3":
-                    hasta.tetkik_iste(mua_f, bolum="Kardiyoloji", sikayet="Kontrol")
+                    print(komut_yoneticisi.uygula(TetkikIsteKomutu(hasta, mua_f, bolum="Kardiyoloji", sikayet="Kontrol"))[1])
                 elif t == "4":
-                    hasta.tetkik_iste(mr_f, bolge="Beyin")
+                    print(komut_yoneticisi.uygula(TetkikIsteKomutu(hasta, mr_f, bolge="Beyin"))[1])
             elif secim == "4":
-                b = input("1:Refakatci  2:Ozel Hemsire  3:Telemetri EKG  4:Ozel Diyet  5:Fizik Tedavi -> ")
+                b = input("1:Refakatci  2:Ozel Hemsire  3:Telemetri EKG  4:Ozel Diyet  5:Fizik Tedavi -> ").strip()
                 if b == "1":
-                    hasta.bakim_guncelle(Refakatci(hasta.bakim))
+                    print(komut_yoneticisi.uygula(BakimEkleKomutu(hasta, Refakatci(hasta.bakim)))[1])
                 elif b == "2":
-                    hasta.bakim_guncelle(OzelHemsire(hasta.bakim))
+                    print(komut_yoneticisi.uygula(BakimEkleKomutu(hasta, OzelHemsire(hasta.bakim)))[1])
                 elif b == "3":
-                    hasta.bakim_guncelle(TelemetriEkg(hasta.bakim))
+                    print(komut_yoneticisi.uygula(BakimEkleKomutu(hasta, TelemetriEkg(hasta.bakim)))[1])
                 elif b == "4":
-                    hasta.bakim_guncelle(OzelDiyet(hasta.bakim))
+                    print(komut_yoneticisi.uygula(BakimEkleKomutu(hasta, OzelDiyet(hasta.bakim)))[1])
                 elif b == "5":
-                    hasta.bakim_guncelle(FizikTedavi(hasta.bakim))
+                    print(komut_yoneticisi.uygula(BakimEkleKomutu(hasta, FizikTedavi(hasta.bakim)))[1])
             elif secim == "5":
                 try:
                     n = int(input("Nabiz: "))
                     t = int(input("Tansiyon (buyuk): "))
                     o = int(input("Oksijen (%): "))
-                    hasta.monitor.olcum_gir(n, t, o)
+                    for satir in hasta.monitor.olcum_gir(n, t, o):
+                        print(satir)
                 except ValueError:
                     print("Sayi giriniz!")
             elif secim == "6":
-                d = input("1:Musahede  2:Yogun Bakim  3:Taburcu (Onaysiz)  4:Taburcu (Onayli) -> ")
+                d = input("1:Musahede  2:Yogun Bakim  3:Taburcu (Onaysiz)  4:Taburcu (Onayli) -> ").strip()
                 if d == "1":
-                    hasta.musahedeye_al()
+                    print(komut_yoneticisi.uygula(DurumDegistirKomutu(hasta, "musahede"))[1])
                 elif d == "2":
-                    hasta.yogun_bakima_al()
+                    print(komut_yoneticisi.uygula(DurumDegistirKomutu(hasta, "yogun_bakim"))[1])
                 elif d == "3":
-                    hasta.taburcu_et(False)
+                    print(komut_yoneticisi.uygula(DurumDegistirKomutu(hasta, "taburcu", doktor_onayi=False))[1])
                 elif d == "4":
-                    hasta.taburcu_et(True)
+                    print(komut_yoneticisi.uygula(DurumDegistirKomutu(hasta, "taburcu", doktor_onayi=True))[1])
         else:
             print("Gecersiz secim!")
 
 
 if __name__ == "__main__":
-    hastane, hastalar = demo_calistir()
+    hastane, hastalar, komut_yoneticisi = demo_calistir()
     cevap = input("\nMenuyu acmak ister misiniz? (e/h): ").strip().lower()
     if cevap == "e":
-        menu(hastane, hastalar)
+        menu(hastane, hastalar, komut_yoneticisi)

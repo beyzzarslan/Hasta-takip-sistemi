@@ -50,6 +50,9 @@ class VitalMonitor(VitalKonu):
         return sonuclar
 
     def olcum_gir(self, nabiz: int, tansiyon: int, oksijen: int) -> List[str]:
+        if nabiz <= 0 or tansiyon <= 0 or not (0 <= oksijen <= 100):
+            raise ValueError("Gecersiz vital olcum degeri girildi.")
+
         uyarilar: List[str] = []
         if nabiz < 50 or nabiz > 120:
             uyarilar.append(f"Nabiz kritik ({nabiz})")

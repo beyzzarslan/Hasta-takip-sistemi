@@ -216,8 +216,8 @@ def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomu
                     o = int(input("Oksijen (%): "))
                     for satir in hasta.monitor.olcum_gir(n, t, o):
                         print(satir)
-                except ValueError:
-                    print("Sayi giriniz!")
+                except ValueError as hata:
+                    print(f"Gecersiz giris: {hata}")
             elif secim == "6":
                 d = input("1:Musahede  2:Yogun Bakim  3:Taburcu (Onaysiz)  4:Taburcu (Onayli) -> ").strip()
                 if d == "1":

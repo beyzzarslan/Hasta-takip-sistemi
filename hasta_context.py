@@ -9,6 +9,10 @@ from vital_observer import VitalMonitor
 # kalıp: state - rol: context (bağlam)
 class Hasta:
     def __init__(self, ad: str, yas: int, tani: str, doktor: str, gun: int = 1) -> None:
+        if yas < 0:
+            raise ValueError("Hasta yasi negatif olamaz.")
+        if gun < 1:
+            raise ValueError("Yatis gun sayisi en az 1 olmalidir.")
         self.ad: str = ad
         self.yas: int = yas
         self.tani: str = tani

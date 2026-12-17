@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from bakim_decorator import Bakim
 from hasta_context import Hasta
@@ -27,7 +27,7 @@ class TetkikIsteKomutu(KlinikKomut):
     def __init__(self, hasta: Hasta, factory: TetkikFactory, **bilgi: Any) -> None:
         self.hasta: Hasta = hasta
         self.factory: TetkikFactory = factory
-        self.bilgi: dict[str, Any] = bilgi
+        self.bilgi: Dict[str, Any] = bilgi
         self.eklenen_tetkik: Optional[Tetkik] = None
 
     def calistir(self) -> Tuple[bool, str]:

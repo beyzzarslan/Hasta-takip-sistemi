@@ -1,6 +1,12 @@
 from typing import List, Tuple
 
 from bakim_decorator import OzelDiyet, OzelHemsire, Refakatci, StandartYatis, TelemetriEkg
+from cihaz_adapter import (
+    BluetoothSensorAdapter,
+    EskiMonitorAdapter,
+    EskiMonitorCihazi,
+    HariciBluetoothSensor,
+)
 from degisiklikler import FizikTedavi, IzoleYogunBakim, MobilBildirim, MrFactory, StabilGozlem
 from hasta_context import Hasta
 from klinik_composite import BirimGrup, Yatak
@@ -107,7 +113,18 @@ def demo_calistir() -> Tuple[BirimGrup, List[Hasta], KlinikKomutYoneticisi]:
     print(komut_yoneticisi.son_islemi_geri_al()[1])
     print(f"Toplam kayitli komut log sayisi: {len(komut_yoneticisi.loglar)}")
 
-    print("\n--- 7. DEGISIKLIGE UYUM (Yeni Siniflarla Genisletme) ---")
+    print("\n--- 7. ADAPTER: Harici Cihazlarin Vital Monitore Uyarlanmasi ---")
+    eski_cihaz = EskiMonitorCihazi(hr=135, bp="168/100", spo2_oran=0.86)
+    eski_adapter = EskiMonitorAdapter(eski_cihaz)
+    for satir in eski_adapter.monitore_aktar(ahmet.monitor):
+        print(satir)
+
+    bt_sensor = HariciBluetoothSensor("NABIZ=84;TANSIYON=118;OKSIJEN=98")
+    bt_adapter = BluetoothSensorAdapter(bt_sensor)
+    for satir in bt_adapter.monitore_aktar(ahmet.monitor):
+        print(satir)
+
+    print("\n--- 8. DEGISIKLIGE UYUM (Yeni Siniflarla Genisletme) ---")
     # yeni tetkik (mr)
     print(komut_yoneticisi.uygula(TetkikIsteKomutu(ahmet, MrFactory(), bolge="Kalp"))[1])
 
@@ -161,6 +178,7 @@ def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomu
         print("6 - Durum Degistir (State + Command)")
         print("7 - Son Islemi Geri Al (Command - Undo)")
         print("8 - Islem Gecmisini Goster (Command - Log)")
+        print("9 - Harici Cihazdan Vital Aktar (Adapter)")
         print("0 - Cikis")
 
         secim = input("Secim: ").strip()
@@ -177,7 +195,7 @@ def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomu
         elif secim == "8":
             for i, log in enumerate(komut_yoneticisi.loglar, 1):
                 print(f"{i}. {log}")
-        elif secim in ("3", "4", "5", "6"):
+        elif secim in ("3", "4", "5", "6", "9"):
             for i, h in enumerate(hastalar, 1):
                 print(f"{i}. {h.ad} ({h.durum.ad()})")
             try:
@@ -228,6 +246,16 @@ def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomu
                     print(komut_yoneticisi.uygula(DurumDegistirKomutu(hasta, "taburcu", doktor_onayi=False))[1])
                 elif d == "4":
                     print(komut_yoneticisi.uygula(DurumDegistirKomutu(hasta, "taburcu", doktor_onayi=True))[1])
+            elif secim == "9":
+                c = input("1:Eski Monitor Cihazi (Kritik)  2:Bluetooth Sensor (Normal) -> ").strip()
+                if c == "1":
+                    adapter = EskiMonitorAdapter(EskiMonitorCihazi(hr=142, bp="172/102", spo2_oran=0.84))
+                    for satir in adapter.monitore_aktar(hasta.monitor):
+                        print(satir)
+                elif c == "2":
+                    adapter = BluetoothSensorAdapter(HariciBluetoothSensor("NABIZ=76;TANSIYON=120;OKSIJEN=97"))
+                    for satir in adapter.monitore_aktar(hasta.monitor):
+                        print(satir)
         else:
             print("Gecersiz secim!")
 

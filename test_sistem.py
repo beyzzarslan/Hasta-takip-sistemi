@@ -10,6 +10,7 @@ from cihaz_adapter import (
 from degisiklikler import FizikTedavi, IzoleYogunBakim, MobilBildirim, MrFactory, StabilGozlem
 from hasta_context import Hasta
 from klinik_composite import BirimGrup, Yatak
+from klinik_facade import KlinikYonetimFacade
 from komut_command import (
     BakimEkleKomutu,
     DurumDegistirKomutu,
@@ -190,7 +191,52 @@ class TestTasarimKaliplari(unittest.TestCase):
         cikti_bt = bt_adapter.monitore_aktar(self.hasta.monitor)
         self.assertTrue(cikti_bt[0].startswith("[NORMAL]"))
 
-    # 8. değişikliğe uyum (ocp) uzantıları testleri
+    # 8. facade testleri
+    def test_facade_hasta_kabul_olcum_ve_taburcu(self) -> None:
+        hastane = BirimGrup("Test Hastanesi", "Hastane")
+        oda = BirimGrup("Oda 1", "Oda")
+        oda.ekle(Yatak("1-A"))
+        hastane.ekle(oda)
+
+        facade = KlinikYonetimFacade(hastane)
+        hasta, adimlar = facade.hasta_kabul_et(
+            ad="Caner Aydin",
+            yas=55,
+            tani="Pnomoni",
+            doktor="Dr. Murat",
+            hemsire="Hemsire Selin",
+            gun=2,
+            ek_hizmetler=["refakatci", "ozel_diyet"],
+            baslangic_tetkikleri=[("kan", {"testler": ["Hemogram", "CRP"], "ac_mi": True})],
+        )
+        self.assertIsNotNone(hasta)
+        assert hasta is not None
+        self.assertEqual(len(hasta.tetkikler), 1)
+        self.assertEqual(hasta.bakim.gunluk_ucret(), 1000.0 + 300.0 + 250.0)
+        self.assertEqual(hastane.dolu_sayisi(), 1)
+        self.assertGreaterEqual(len(adimlar), 4)
+
+        # boş yatak kalmadığında yeni hasta kabul edilmemeli
+        ikinci, hata_adim = facade.hasta_kabul_et(
+            ad="Dolu Test", yas=30, tani="Test", doktor="Dr. X", hemsire="H. Y"
+        )
+        self.assertIsNone(ikinci)
+        self.assertIn("bos yatak", hata_adim[0].lower())
+
+        # harici cihaz ölçümü (adapter + observer)
+        cikti = facade.harici_cihazla_olcum_yap(
+            hasta, BluetoothSensorAdapter(HariciBluetoothSensor("NABIZ=140;TANSIYON=170;OKSIJEN=86"))
+        )
+        self.assertTrue(cikti[0].startswith("[ALARM]"))
+
+        # yoğun bakımdan facade ile tek adımda taburcu süreci
+        hasta.yogun_bakima_al()
+        basarili, taburcu_adimlari = facade.taburcu_sureci_baslat(hasta, doktor_onayi=True)
+        self.assertTrue(basarili)
+        self.assertFalse(hasta.aktif_mi())
+        self.assertEqual(len(taburcu_adimlari), 2)
+
+    # 9. değişikliğe uyum (ocp) uzantıları testleri
     def test_degisiklikler_ocp_uzantilari(self) -> None:
         # mr tetkik
         ok, _ = self.hasta.tetkik_iste(MrFactory(), bolge="Beyin")

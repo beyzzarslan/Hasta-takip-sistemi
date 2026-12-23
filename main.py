@@ -10,6 +10,7 @@ from cihaz_adapter import (
 from degisiklikler import FizikTedavi, IzoleYogunBakim, MobilBildirim, MrFactory, StabilGozlem
 from hasta_context import Hasta
 from klinik_composite import BirimGrup, Yatak
+from klinik_facade import KlinikYonetimFacade
 from komut_command import (
     BakimEkleKomutu,
     DurumDegistirKomutu,
@@ -60,10 +61,11 @@ def hastane_kur() -> Tuple[BirimGrup, List[Hasta]]:
     return hastane, [h1, h2]
 
 
-def demo_calistir() -> Tuple[BirimGrup, List[Hasta], KlinikKomutYoneticisi]:
+def demo_calistir() -> Tuple[BirimGrup, List[Hasta], KlinikKomutYoneticisi, KlinikYonetimFacade]:
     hastane, hastalar = hastane_kur()
     ahmet, zeynep = hastalar[0], hastalar[1]
     komut_yoneticisi = KlinikKomutYoneticisi()
+    facade = KlinikYonetimFacade(hastane, komut_yoneticisi)
 
     print("\n--- 1. COMPOSITE: Hastane Hiyerarsisi ---")
     yazdir_rapor(hastane)
@@ -124,7 +126,34 @@ def demo_calistir() -> Tuple[BirimGrup, List[Hasta], KlinikKomutYoneticisi]:
     for satir in bt_adapter.monitore_aktar(ahmet.monitor):
         print(satir)
 
-    print("\n--- 8. DEGISIKLIGE UYUM (Yeni Siniflarla Genisletme) ---")
+    print("\n--- 8. FACADE: Tek Arayuzle Hasta Kabul, Olcum ve Taburcu ---")
+    yeni_hasta, kabul_adimlari = facade.hasta_kabul_et(
+        ad="Caner Aydin",
+        yas=55,
+        tani="Pnomoni",
+        doktor="Dr. Murat Arslan",
+        hemsire="Hemsire Selin",
+        gun=2,
+        ek_hizmetler=["refakatci", "ozel_diyet"],
+        baslangic_tetkikleri=[
+            ("kan", {"testler": ["Hemogram", "CRP"], "ac_mi": True}),
+            ("radyoloji", {"bolge": "Akciger", "kontrast": False}),
+        ],
+    )
+    for adim in kabul_adimlari:
+        print(" ", adim)
+
+    if yeni_hasta is not None:
+        hastalar.append(yeni_hasta)
+        for satir in facade.harici_cihazla_olcum_yap(
+            yeni_hasta, BluetoothSensorAdapter(HariciBluetoothSensor("NABIZ=88;TANSIYON=124;OKSIJEN=96"))
+        ):
+            print(" ", satir)
+        _, taburcu_adimlari = facade.taburcu_sureci_baslat(yeni_hasta, doktor_onayi=True)
+        for adim in taburcu_adimlari:
+            print(" ", adim)
+
+    print("\n--- 9. DEGISIKLIGE UYUM (Yeni Siniflarla Genisletme) ---")
     # yeni tetkik (mr)
     print(komut_yoneticisi.uygula(TetkikIsteKomutu(ahmet, MrFactory(), bolge="Kalp"))[1])
 
@@ -159,10 +188,15 @@ def demo_calistir() -> Tuple[BirimGrup, List[Hasta], KlinikKomutYoneticisi]:
     for h in hastalar:
         print(" -", h.bilgi())
 
-    return hastane, hastalar, komut_yoneticisi
+    return hastane, hastalar, komut_yoneticisi, facade
 
 
-def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomutYoneticisi) -> None:
+def menu(
+    hastane: BirimGrup,
+    hastalar: List[Hasta],
+    komut_yoneticisi: KlinikKomutYoneticisi,
+    facade: KlinikYonetimFacade,
+) -> None:
     kan_f = KanTahliliFactory()
     rad_f = RadyolojiFactory()
     mua_f = PoliklinikMuayeneFactory()
@@ -179,6 +213,7 @@ def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomu
         print("7 - Son Islemi Geri Al (Command - Undo)")
         print("8 - Islem Gecmisini Goster (Command - Log)")
         print("9 - Harici Cihazdan Vital Aktar (Adapter)")
+        print("10 - Hizli Hasta Kabul (Facade)")
         print("0 - Cikis")
 
         secim = input("Secim: ").strip()
@@ -195,6 +230,23 @@ def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomu
         elif secim == "8":
             for i, log in enumerate(komut_yoneticisi.loglar, 1):
                 print(f"{i}. {log}")
+        elif secim == "10":
+            ad = input("Hasta adi: ").strip() or "Yeni Hasta"
+            tani = input("Tani: ").strip() or "Genel Takip"
+            yeni_h, adimlar = facade.hasta_kabul_et(
+                ad=ad,
+                yas=45,
+                tani=tani,
+                doktor="Dr. Selim Kaya",
+                hemsire="Hemsire Ayse",
+                gun=1,
+                ek_hizmetler=["refakatci"],
+                baslangic_tetkikleri=[("kan", {"testler": ["Hemogram"], "ac_mi": True})],
+            )
+            for adim in adimlar:
+                print(" ", adim)
+            if yeni_h is not None:
+                hastalar.append(yeni_h)
         elif secim in ("3", "4", "5", "6", "9"):
             for i, h in enumerate(hastalar, 1):
                 print(f"{i}. {h.ad} ({h.durum.ad()})")
@@ -261,7 +313,7 @@ def menu(hastane: BirimGrup, hastalar: List[Hasta], komut_yoneticisi: KlinikKomu
 
 
 if __name__ == "__main__":
-    hastane, hastalar, komut_yoneticisi = demo_calistir()
+    hastane, hastalar, komut_yoneticisi, facade = demo_calistir()
     cevap = input("\nMenuyu acmak ister misiniz? (e/h): ").strip().lower()
     if cevap == "e":
-        menu(hastane, hastalar, komut_yoneticisi)
+        menu(hastane, hastalar, komut_yoneticisi, facade)

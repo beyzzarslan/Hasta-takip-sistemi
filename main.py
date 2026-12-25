@@ -153,7 +153,18 @@ def demo_calistir() -> Tuple[BirimGrup, List[Hasta], KlinikKomutYoneticisi, Klin
         for adim in taburcu_adimlari:
             print(" ", adim)
 
-    print("\n--- 9. DEGISIKLIGE UYUM (Yeni Siniflarla Genisletme) ---")
+    print("\n--- 9. TEMPLATE METHOD: Sablonla Klinik Rapor Uretimi ---")
+    for satir in facade.rapor_olustur(ahmet, "yogun_bakim"):
+        print(" ", satir)
+    print()
+    for satir in facade.rapor_olustur(zeynep, "epikriz"):
+        print(" ", satir)
+    print()
+    if yeni_hasta is not None:
+        for satir in facade.rapor_olustur(yeni_hasta, "maliyet"):
+            print(" ", satir)
+
+    print("\n--- 10. DEGISIKLIGE UYUM (Yeni Siniflarla Genisletme) ---")
     # yeni tetkik (mr)
     print(komut_yoneticisi.uygula(TetkikIsteKomutu(ahmet, MrFactory(), bolge="Kalp"))[1])
 
@@ -214,6 +225,7 @@ def menu(
         print("8 - Islem Gecmisini Goster (Command - Log)")
         print("9 - Harici Cihazdan Vital Aktar (Adapter)")
         print("10 - Hizli Hasta Kabul (Facade)")
+        print("11 - Klinik Rapor Uret (Template Method)")
         print("0 - Cikis")
 
         secim = input("Secim: ").strip()
@@ -247,7 +259,7 @@ def menu(
                 print(" ", adim)
             if yeni_h is not None:
                 hastalar.append(yeni_h)
-        elif secim in ("3", "4", "5", "6", "9"):
+        elif secim in ("3", "4", "5", "6", "9", "11"):
             for i, h in enumerate(hastalar, 1):
                 print(f"{i}. {h.ad} ({h.durum.ad()})")
             try:
@@ -308,6 +320,12 @@ def menu(
                     adapter = BluetoothSensorAdapter(HariciBluetoothSensor("NABIZ=76;TANSIYON=120;OKSIJEN=97"))
                     for satir in adapter.monitore_aktar(hasta.monitor):
                         print(satir)
+            elif secim == "11":
+                r = input("1:Taburcu Epikriz  2:Yogun Bakim Takip  3:Maliyet Ozeti -> ").strip()
+                tur_map = {"1": "epikriz", "2": "yogun_bakim", "3": "maliyet"}
+                tur = tur_map.get(r, "epikriz")
+                for satir in facade.rapor_olustur(hasta, tur):
+                    print(satir)
         else:
             print("Gecersiz secim!")
 

@@ -10,6 +10,12 @@ from komut_command import (
     KlinikKomutYoneticisi,
     TetkikIsteKomutu,
 )
+from rapor_template import (
+    KlinikRaporSablonu,
+    MaliyetOzetRaporu,
+    TaburcuEpikrizRaporu,
+    YogunBakimTakipRaporu,
+)
 from tetkik_factory import KanTahliliFactory, PoliklinikMuayeneFactory, RadyolojiFactory, TetkikFactory
 from vital_observer import AcilBirimGozlemci, DoktorGozlemci, HemsireGozlemci
 
@@ -24,6 +30,11 @@ class KlinikYonetimFacade:
             "kan": KanTahliliFactory(),
             "radyoloji": RadyolojiFactory(),
             "muayene": PoliklinikMuayeneFactory(),
+        }
+        self._rapor_sablonlari: Dict[str, KlinikRaporSablonu] = {
+            "epikriz": TaburcuEpikrizRaporu(),
+            "yogun_bakim": YogunBakimTakipRaporu(),
+            "maliyet": MaliyetOzetRaporu(),
         }
 
     def _bos_yatak_bul(self, birim: KlinikBirim) -> Optional[Yatak]:
@@ -123,3 +134,10 @@ class KlinikYonetimFacade:
 
     def klinik_ozet_al(self) -> List[str]:
         return self.hastane.rapor_satirlari()
+
+    def rapor_olustur(self, hasta: Hasta, rapor_turu: str = "epikriz") -> List[str]:
+        """template method şablonlarını kullanarak istenen türde klinik rapor üretir."""
+        sablon = self._rapor_sablonlari.get(rapor_turu.strip().lower())
+        if sablon is None:
+            return [f"Hata: Gecersiz rapor turu ({rapor_turu})."]
+        return sablon.rapor_uret(hasta)

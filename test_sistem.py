@@ -17,6 +17,7 @@ from komut_command import (
     KlinikKomutYoneticisi,
     TetkikIsteKomutu,
 )
+from rapor_template import MaliyetOzetRaporu, TaburcuEpikrizRaporu, YogunBakimTakipRaporu
 from tetkik_factory import KanTahliliFactory, PoliklinikMuayeneFactory, RadyolojiFactory
 from vital_observer import AcilBirimGozlemci, DoktorGozlemci, HemsireGozlemci
 
@@ -236,7 +237,39 @@ class TestTasarimKaliplari(unittest.TestCase):
         self.assertFalse(hasta.aktif_mi())
         self.assertEqual(len(taburcu_adimlari), 2)
 
-    # 9. değişikliğe uyum (ocp) uzantıları testleri
+    # 9. template method testleri
+    def test_template_method_raporlar(self) -> None:
+        kan_f = KanTahliliFactory()
+        self.hasta.tetkik_iste(kan_f, testler=["Hemogram", "CRP"], ac_mi=True)
+        dr = DoktorGozlemci("Dr. Selim")
+        self.hasta.monitor.ekle(dr)
+        self.hasta.monitor.olcum_gir(145, 175, 84)
+
+        # taburcu epikriz raporu (hook dolu)
+        epikriz = TaburcuEpikrizRaporu().rapor_uret(self.hasta)
+        self.assertIn("TABURCU EPIKRIZ RAPORU", epikriz[0])
+        self.assertTrue(any("Kan Tahlili" in s for s in epikriz))
+        self.assertTrue(any("poliklinik kontrolu" in s for s in epikriz))
+
+        # yoğun bakım takip raporu (son alarm bilgisi ve hook)
+        ybu = YogunBakimTakipRaporu().rapor_uret(self.hasta)
+        self.assertIn("YOGUN BAKIM TAKIP RAPORU", ybu[0])
+        self.assertTrue(any("Son Vital Alarm Sayisi: 1" in s for s in ybu))
+        self.assertTrue(any("saatlik izlenmeye" in s for s in ybu))
+
+        # maliyet özet raporu (hook boş olduğu için daha kısa)
+        maliyet = MaliyetOzetRaporu().rapor_uret(self.hasta)
+        self.assertIn("MALIYET OZET RAPORU", maliyet[0])
+        self.assertEqual(len(maliyet), 5)
+
+        # facade üzerinden rapor üretimi ve geçersiz tür kontrolü
+        facade = KlinikYonetimFacade(BirimGrup("Test", "Hastane"))
+        facade_rapor = facade.rapor_olustur(self.hasta, "epikriz")
+        self.assertEqual(facade_rapor, epikriz)
+        hata = facade.rapor_olustur(self.hasta, "bilinmeyen")
+        self.assertIn("Gecersiz rapor turu", hata[0])
+
+    # 10. değişikliğe uyum (ocp) uzantıları testleri
     def test_degisiklikler_ocp_uzantilari(self) -> None:
         # mr tetkik
         ok, _ = self.hasta.tetkik_iste(MrFactory(), bolge="Beyin")
